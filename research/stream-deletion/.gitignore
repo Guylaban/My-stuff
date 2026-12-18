@@ -1,0 +1,8 @@
+data/
+__pycache__/
+*.pyc
+# large intermediate files; summaries (csv/log/json) are kept
+outputs/*.jsonl
+outputs/exp1_features_*.csv
+outputs/exp2_scores_*.csv
+outputs/exp3_values_*.json

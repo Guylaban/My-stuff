@@ -1,0 +1,12 @@
+torch>=2.3
+transformers>=4.51
+accelerate
+datasets
+huggingface_hub
+pandas
+numpy
+scipy
+scikit-learn
+statsmodels
+sentencepiece
+protobuf
