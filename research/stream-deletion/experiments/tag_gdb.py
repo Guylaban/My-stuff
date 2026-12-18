@@ -20,6 +20,7 @@ def main():
     ap.add_argument("--uids", default=None, help="file with uids to tag (one per line)")
     ap.add_argument("--chunk", type=int, default=64)
     ap.add_argument("--tag", default=None, help="output name suffix")
+    ap.add_argument("--tp", type=int, default=1, help="tensor parallel size for the LLM tagger (vLLM)")
     a = ap.parse_args()
 
     d = load_gdb()
@@ -38,7 +39,7 @@ def main():
         from sdt.llm import LLM
         from sdt.taggers import LLMTagger
         model = a.model or "Qwen/Qwen2.5-7B-Instruct"
-        tagger = LLMTagger(ADVICE, LLM(model))
+        tagger = LLMTagger(ADVICE, LLM(model, max_model_len=16384, tensor_parallel_size=a.tp))
     name = a.tag or f"{a.tagger}_{model.split('/')[-1]}"
     out_path = OUT / f"tags_{name}.jsonl"
 

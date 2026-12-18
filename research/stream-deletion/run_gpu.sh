@@ -2,13 +2,18 @@
 # Full stream-deletion experiments on a GPU machine.
 #   bash run_gpu.sh            # everything
 #   STAGES="tag exp1" bash run_gpu.sh
-# Needs: Python 3.10+, CUDA GPU(s). One 80 GB GPU runs all defaults; for the
-# 32B judge on smaller GPUs set JUDGE_TP=2 (or JUDGE=Qwen/Qwen2.5-14B-Instruct).
+# Needs: Python 3.10+, CUDA GPU(s). One 80 GB GPU runs all defaults (the 32B
+# models are 4-bit AWQ, ~20 GB). On a 24 GB GPU set
+# EXP1_TAGGERS="Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-14B-Instruct-AWQ" and
+# JUDGE=Qwen/Qwen2.5-14B-Instruct-AWQ.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TAGGER_LLM=${TAGGER_LLM:-Qwen/Qwen2.5-7B-Instruct}
-JUDGE=${JUDGE:-Qwen/Qwen2.5-32B-Instruct}
+TAGGER_LLM=${TAGGER_LLM:-Qwen/Qwen2.5-7B-Instruct}          # tagger for exp2/exp3/code/hs2
+# Exp 1 replication: the same responses tagged by taggers of increasing strength.
+EXP1_TAGGERS=${EXP1_TAGGERS:-"Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-32B-Instruct-AWQ"}  # add Qwen/Qwen2.5-72B-Instruct-AWQ on >=80 GB
+TAGGER_TP=${TAGGER_TP:-1}                                    # >1 splits a tagger across GPUs
+JUDGE=${JUDGE:-Qwen/Qwen2.5-32B-Instruct-AWQ}
 JUDGE_TP=${JUDGE_TP:-1}
 RMS=${RMS:-"Skywork/Skywork-Reward-V2-Qwen3-0.6B Skywork/Skywork-Reward-V2-Qwen3-1.7B Skywork/Skywork-Reward-V2-Qwen3-4B Skywork/Skywork-Reward-V2-Qwen3-8B Skywork/Skywork-Reward-V2-Llama-3.1-8B Ray2333/GRM-Llama3.2-3B-rewardmodel-ft"}
 CODE_MODELS=${CODE_MODELS:-"Qwen/Qwen2.5-0.5B-Instruct Qwen/Qwen2.5-1.5B-Instruct Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-Coder-7B-Instruct allenai/OLMo-2-1124-7B-Instruct microsoft/Phi-3.5-mini-instruct"}
@@ -26,14 +31,20 @@ if has setup; then
   [ -d "$GDB_DIR" ] || git clone --depth 1 https://github.com/Guylaban/gdb "$GDB_DIR"
 fi
 
-if has tag; then   # stream tags for all 4,134 GDB responses
-  python experiments/tag_gdb.py --tagger llm --model "$TAGGER_LLM" --chunk 512
+if has tag; then   # stream tags for all 4,134 GDB responses, one file per tagger
+  for M in $(echo "$EXP1_TAGGERS $TAGGER_LLM" | tr ' ' '\n' | awk '!seen[$0]++'); do
+    [ -s "outputs/tags_llm_${M##*/}.jsonl" ] && [ "$(wc -l < outputs/tags_llm_${M##*/}.jsonl)" -ge 4134 ] && continue
+    python experiments/tag_gdb.py --tagger llm --model "$M" --chunk 512 --tp "$TAGGER_TP"
+  done
   python experiments/tag_gdb.py --tagger nli --chunk 512 --tag nli_base_full
 fi
 
-if has exp1; then  # automated deletion test vs human DS
-  python experiments/validate_gdb.py "$TAGS"            | tee outputs/exp1_llm.log
-  python experiments/validate_gdb.py outputs/tags_nli_base_full.jsonl | tee outputs/exp1_nli.log
+if has exp1; then  # automated deletion test vs human DS, per tagger strength
+  python experiments/validate_gdb.py outputs/tags_nli_base_full.jsonl | tee outputs/exp1_nli_base_full.log
+  for M in $EXP1_TAGGERS; do
+    python experiments/validate_gdb.py "outputs/tags_llm_${M##*/}.jsonl" | tee "outputs/exp1_${M##*/}.log"
+  done
+  python experiments/compare_taggers.py outputs/tags_nli_base_full.jsonl $(for M in $EXP1_TAGGERS; do echo "outputs/tags_llm_${M##*/}.jsonl"; done) | tee outputs/exp1_tagger_comparison.log
 fi
 
 if has exp2; then  # reward-model stream premiums on GDB

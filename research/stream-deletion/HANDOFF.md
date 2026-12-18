@@ -19,9 +19,11 @@ ssh <target> '
   nvidia-smi --query-gpu=name,memory.total --format=csv'
 ```
 Pick sizes from the GPU memory:
-- one 80 GB GPU: defaults;
-- 40-48 GB: `JUDGE=Qwen/Qwen2.5-14B-Instruct`;
-- 24 GB: `JUDGE=Qwen/Qwen2.5-7B-Instruct` and drop the 8B reward models from `RMS`.
+- 80 GB or more: defaults; for the strongest replication add the 72B tagger:
+  `EXP1_TAGGERS="Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-32B-Instruct-AWQ Qwen/Qwen2.5-72B-Instruct-AWQ"`;
+- 40-48 GB: defaults (the 32B models are 4-bit AWQ, about 20 GB);
+- 24 GB: `EXP1_TAGGERS="Qwen/Qwen2.5-7B-Instruct Qwen/Qwen2.5-14B-Instruct-AWQ"`,
+  `JUDGE=Qwen/Qwen2.5-14B-Instruct-AWQ`, and drop the 8B reward models from `RMS`.
 
 ## 2. Run inside tmux, so a laptop disconnect does not stop it
 ```bash
@@ -31,6 +33,12 @@ ssh <target> 'cd ~/my-stuff/research/stream-deletion && tmux new -d -s sdt \
 Check progress with `ssh <target> 'tail -n 30 ~/my-stuff/research/stream-deletion/outputs/run_stage1.log'`.
 
 Then run the remaining stages the same way: `STAGES="exp2 exp3"`, then `STAGES="code hs2"`.
+
+Stage 1 is the replication of Exp 1 with stronger taggers: it tags all
+4,134 GDB responses with the 7B and 32B LLM taggers (and the CPU NLI
+classifier), runs Exp 1 for each, and writes
+`outputs/exp1_tagger_comparison.log` (agreement with human DS by tagger
+strength, plus how often the taggers agree with each other).
 
 ## 3. Bring results back
 Copy `outputs/*.csv`, `outputs/*.log` and `outputs/*.json` from the lab
