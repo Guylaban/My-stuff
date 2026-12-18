@@ -25,7 +25,7 @@ class Unit:
     text: str          # unit text without the line prefix
     line: int          # index of the source line
     prefix: str        # markdown prefix of the source line ('' if none)
-    kind: str          # 'sentence' | 'heading' | 'code' | 'rule'
+    kind: str          # 'sentence' | 'heading' | 'code' | 'table' | 'rule'
 
     def to_dict(self):
         return asdict(self)
@@ -74,6 +74,14 @@ def segment(response: str) -> list[Unit]:
             units.append(Unit(line.strip(), i, "", "rule"))
             i += 1
             continue
+        if line.lstrip().startswith("|"):
+            # Markdown table: the whole table is one content unit.
+            j = i
+            while j + 1 < len(lines) and lines[j + 1].lstrip().startswith("|"):
+                j += 1
+            units.append(Unit("\n".join(lines[i:j + 1]), i, "", "table"))
+            i = j + 1
+            continue
         if _HEADING.match(line):
             units.append(Unit(line.strip(), i, "", "heading"))
             i += 1
@@ -107,7 +115,7 @@ def rebuild(units: list[Unit], keep: list[bool]) -> str:
     prev_line = None
     for ln in order:
         us = by_line[ln]
-        if us[0].kind == "code":
+        if us[0].kind in ("code", "table"):
             text = us[0].text
         else:
             text = us[0].prefix + " ".join(u.text for u in us)

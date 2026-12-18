@@ -28,7 +28,7 @@ _HYPOTHESES = {
 def _fixed_label(u: Unit, tax: dict) -> str | None:
     if u.kind in ("heading", "rule"):
         return "meta" if "meta" in tax["streams"] else None
-    if u.kind == "code":
+    if u.kind in ("code", "table"):
         return tax["target"]
     return None
 
